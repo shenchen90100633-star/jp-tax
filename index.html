@@ -1,0 +1,1673 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日本退稅新制計算機（2026/12 最新版）</title>
+    <!-- 載入 Google Fonts: Inter 與 Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        paper: '#F7F6F2',
+                        surface: '#EFECE6',
+                        ink: '#1F2937',
+                        indigoJp: '#2B4C7E',
+                        emeraldJp: '#15803D',
+                        crimsonJp: '#C2410C'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F7F6F2;
+            color: #1F2937;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .num {
+            font-variant-numeric: tabular-nums;
+        }
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased bg-paper text-ink">
+
+
+    <!-- ==================== 頂部常駐列 ==================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/90">
+        <div class="max-w-3xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-ink truncate">日本退稅新制計算機</h1>
+                <p class="text-[11px] text-stone-400 truncate">2026/12 最新版・先付後退制精算</p>
+            </div>
+
+
+            <div class="flex items-center gap-2 shrink-0">
+                <!-- 匯率微調 -->
+                <div class="inline-flex items-center gap-1 bg-paper border border-stone-200 rounded-full px-2.5 py-1 text-[11px]">
+                    <span class="text-stone-400 font-medium">¥1=</span>
+                    <input type="number" id="fxRateInput" value="0.215" step="0.001" min="0.01" oninput="onFxChange()" class="w-12 bg-transparent text-center font-bold text-ink focus:outline-none num" aria-label="日圓匯率">
+                    <span class="text-stone-400 font-medium">NT$</span>
+                </div>
+
+
+                <!-- 關西機場模式開關 -->
+                <button type="button" onclick="toggleKixMode()" id="kixModeBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border border-indigoJp/30 bg-indigoJp/10 text-indigoJp">
+                    <span id="kixDot" class="w-2 h-2 rounded-full bg-indigoJp"></span>
+                    <span>關西機場模式</span>
+                </button>
+            </div>
+        </div>
+
+
+        <!-- 三大分頁導覽 -->
+        <nav class="max-w-3xl mx-auto px-4 flex gap-1">
+            <button type="button" onclick="switchTab('calculator')" id="tab-btn-calculator" class="flex-1 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigoJp text-indigoJp transition-colors">
+                退稅精算
+            </button>
+            <button type="button" onclick="switchTab('bundle')" id="tab-btn-bundle" class="flex-1 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-stone-500 hover:text-ink transition-colors">
+                湊單試算
+            </button>
+            <button type="button" onclick="switchTab('ledger')" id="tab-btn-ledger" class="flex-1 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-stone-500 hover:text-ink transition-colors flex items-center justify-center gap-1.5">
+                <span>退稅帳本</span>
+                <span id="ledgerBadge" class="hidden bg-emeraldJp text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full num">0</span>
+            </button>
+        </nav>
+    </header>
+
+
+    <!-- ==================== 主內容區 ==================== -->
+    <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-16">
+
+
+        <!-- ==================== 分頁 1：退稅精算 ==================== -->
+        <section id="tab-calculator" class="space-y-4">
+
+
+            <!-- 商店與金額輸入卡 -->
+            <div class="bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 space-y-4 shadow-xs">
+                <!-- 6 間常用商店快選 + 手動填寫切換 -->
+                <div id="calcStoreSelectorMount"></div>
+
+
+                <!-- 金額輸入區 -->
+                <div class="space-y-2.5 pt-3 border-t border-stone-100">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for="calcAmountInput" class="text-xs font-semibold text-stone-600">消費金額（日圓）</label>
+                        <div class="flex items-center gap-2">
+                            <div class="inline-flex bg-surface p-0.5 rounded-lg text-[11px]">
+                                <button type="button" onclick="setCalcAmountType('incl')" id="calc-btn-incl" class="px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all">含稅價</button>
+                                <button type="button" onclick="setCalcAmountType('excl')" id="calc-btn-excl" class="px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all">未稅價</button>
+                            </div>
+                            <div class="inline-flex bg-surface p-0.5 rounded-lg text-[11px]">
+                                <button type="button" onclick="setTaxRate(0.10)" class="tax-btn-10 px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all">10% 一般</button>
+                                <button type="button" onclick="setTaxRate(0.08)" class="tax-btn-8 px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all">8% 食品</button>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-xl">¥</span>
+                        <input type="number" id="calcAmountInput" value="20000" min="0" step="100" oninput="renderAll()" class="w-full pl-9 pr-10 py-3 text-2xl font-extrabold text-ink bg-paper border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigoJp/20 focus:border-indigoJp transition-all num" placeholder="輸入日圓金額">
+                        <button type="button" onclick="clearCalcAmount()" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-stone-400 hover:text-stone-600 px-1.5 py-1 rounded-md" title="清除">✕</button>
+                    </div>
+                </div>
+
+
+                <!-- 折價券快選區 -->
+                <div id="calcCouponMount" class="pt-3 border-t border-stone-100"></div>
+
+
+                <!-- 結帳拆解列 -->
+                <div class="pt-3 border-t border-stone-100 space-y-2">
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="bg-paper rounded-xl py-2 px-2 border border-stone-200/60">
+                            <div class="text-[11px] text-stone-400">折後實付含稅</div>
+                            <div id="sumIncl" class="text-sm font-bold text-ink mt-0.5 num">¥20,000</div>
+                        </div>
+                        <div class="bg-paper rounded-xl py-2 px-2 border border-stone-200/60">
+                            <div class="text-[11px] text-stone-400">折後未稅金額</div>
+                            <div id="sumExcl" class="text-sm font-bold text-ink mt-0.5 num">¥18,182</div>
+                        </div>
+                        <div class="bg-paper rounded-xl py-2 px-2 border border-stone-200/60">
+                            <div class="text-[11px] text-stone-400">原始消費稅</div>
+                            <div id="sumRawTax" class="text-sm font-bold text-emeraldJp mt-0.5 num">¥1,818</div>
+                        </div>
+                    </div>
+                    <div id="calcThresholdStatus" class="text-xs rounded-xl px-3 py-2 font-medium num"></div>
+                </div>
+            </div>
+
+
+            <!-- 精算結果卡片區 -->
+            <div id="calcResultsContainer" class="space-y-3.5"></div>
+        </section>
+
+
+        <!-- ==================== 分頁 2：湊單試算 ==================== -->
+        <section id="tab-bundle" class="hidden space-y-4">
+
+
+            <!-- 商店、稅率、折價券與目前購物車金額 -->
+            <div class="bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 space-y-4 shadow-xs">
+                <!-- 共用 6 間常用商店快選 + 手動填寫切換 -->
+                <div id="bundleStoreSelectorMount"></div>
+
+
+                <!-- 目前購物車金額（選填） -->
+                <div class="space-y-2.5 pt-3 border-t border-stone-100">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for="bundleAmountInput" class="text-xs font-semibold text-stone-600">目前購物車金額（選填）</label>
+                        <div class="flex items-center gap-2">
+                            <div class="inline-flex bg-surface p-0.5 rounded-lg text-[11px]">
+                                <button type="button" onclick="setBundleAmountType('incl')" id="bundle-btn-incl" class="px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all">含稅價</button>
+                                <button type="button" onclick="setBundleAmountType('excl')" id="bundle-btn-excl" class="px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all">未稅價</button>
+                            </div>
+                            <div class="inline-flex bg-surface p-0.5 rounded-lg text-[11px]">
+                                <button type="button" onclick="setTaxRate(0.10)" class="tax-btn-10 px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all">10% 一般</button>
+                                <button type="button" onclick="setTaxRate(0.08)" class="tax-btn-8 px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all">8% 食品</button>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    <div class="relative">
+                        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 font-bold text-xl">¥</span>
+                        <input type="number" id="bundleAmountInput" value="" min="0" step="100" oninput="renderBundle()" class="w-full pl-9 pr-16 py-3 text-xl font-bold text-ink bg-paper border border-stone-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigoJp/20 focus:border-indigoJp transition-all num" placeholder="留空可直接查看最低進位門檻">
+                        <button type="button" onclick="clearBundleAmount()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-stone-500 hover:text-ink bg-surface px-2.5 py-1 rounded-lg">清除</button>
+                    </div>
+                </div>
+
+
+                <!-- 折價券快選區 -->
+                <div id="bundleCouponMount" class="pt-3 border-t border-stone-100"></div>
+            </div>
+
+
+            <!-- 即時湊單診斷卡 -->
+            <div id="bundleDiagnosisCard"></div>
+
+
+            <!-- 接下來 5 個黃金進位區間 -->
+            <div id="bundleRangesCard" class="hidden bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 space-y-3 shadow-xs">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-sm font-bold text-ink">接下來 5 個黃金進位區間</h2>
+                        <p class="text-[11px] text-stone-400 mt-0.5">關西機場 Cash JAPAN 50 日圓四捨五入（末兩位 25–49 進 50、75–99 進 00）</p>
+                    </div>
+                </div>
+                <div id="bundleRangesList" class="space-y-2"></div>
+            </div>
+
+
+            <!-- 關西機場 Cash JAPAN 兩大省錢里程碑 -->
+            <div id="bundleMilestonesCard" class="hidden bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 space-y-3 shadow-xs">
+                <h2 class="text-sm font-bold text-ink">關西機場 Cash JAPAN 兩大省錢里程碑</h2>
+                <div id="bundleMilestonesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+        </section>
+
+
+        <!-- ==================== 分頁 3：退稅帳本 ==================== -->
+        <section id="tab-ledger" class="hidden space-y-4">
+            <!-- 頂部深色主卡片 -->
+            <div class="bg-slate-800 text-white rounded-2xl p-5 space-y-4 shadow-md">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-xs font-medium text-slate-300">退稅後總實際花費</div>
+                        <div id="ledgerTotalNet" class="text-3xl sm:text-4xl font-extrabold tracking-tight mt-1 num">¥0</div>
+                        <div id="ledgerTotalNetTwd" class="text-sm font-semibold text-emerald-300 mt-0.5 num">約 NT$0</div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-slate-200">已自動離線儲存</span>
+                </div>
+
+
+                <div class="grid grid-cols-3 gap-2 pt-3 border-t border-white/10">
+                    <div>
+                        <div class="text-[11px] text-slate-400">結帳實付總額</div>
+                        <div id="ledgerTotalIncl" class="text-sm sm:text-base font-bold text-white mt-0.5 num">¥0</div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">預計總退稅額</div>
+                        <div id="ledgerTotalRefund" class="text-sm sm:text-base font-bold text-emerald-400 mt-0.5 num">+¥0</div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">已記筆數</div>
+                        <div id="ledgerTotalCount" class="text-sm sm:text-base font-bold text-white mt-0.5 num">0 筆</div>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- 帳目清單 -->
+            <div id="ledgerList" class="space-y-2.5"></div>
+
+
+            <!-- 底部工具列 -->
+            <div id="ledgerToolbar" class="hidden flex items-center justify-between gap-2 pt-1">
+                <button type="button" onclick="exportCSV()" class="flex-1 py-2.5 px-4 text-xs font-bold text-indigoJp bg-white border border-indigoJp/30 hover:bg-indigoJp hover:text-white rounded-xl transition-colors shadow-2xs">
+                    📥 匯出 CSV 備份
+                </button>
+                <button type="button" onclick="openClearModal()" class="py-2.5 px-4 text-xs font-bold text-crimsonJp bg-white border border-crimsonJp/30 hover:bg-crimsonJp hover:text-white rounded-xl transition-colors shadow-2xs">
+                    清空帳本
+                </button>
+            </div>
+        </section>
+
+
+    </main>
+
+
+    <!-- ==================== 清空帳本確認彈窗 ==================== -->
+    <div id="clearModal" class="fixed inset-0 bg-stone-900/45 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl space-y-4">
+            <div class="text-sm font-bold text-ink">確定要清空退稅帳本？</div>
+            <p class="text-xs text-stone-500 leading-relaxed">清空後將刪除所有已儲存的購物與退稅紀錄，建議先匯出 CSV 備份。</p>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="closeClearModal()" class="px-4 py-2 text-xs font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl">取消</button>
+                <button type="button" onclick="confirmClear()" class="px-4 py-2 text-xs font-bold text-white bg-crimsonJp hover:opacity-90 rounded-xl">確定清空</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Toast 輕提示 -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-ink text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-all duration-200 z-50 whitespace-nowrap">
+        已儲存
+    </div>
+
+
+    <script>
+        // ==========================================
+        // 1. 6 間常用商店資料（2026/12 最新查核）
+        // ==========================================
+        const QUICK_STORES = [
+            {
+                id: 'uniqlo_gu',
+                name: 'Uniqlo / GU',
+                platform: 'J-TaxRefund',
+                mode: 'tax_pct',
+                value: 10,
+                desc: 'J-TaxRefund｜第一層扣原始消費稅 10%（約未稅 1%）'
+            },
+            {
+                id: 'muji',
+                name: '無印良品',
+                platform: 'J-TaxRefund',
+                mode: 'ex_pct',
+                value: 1.3,
+                desc: 'J-TaxRefund｜第一層扣未稅價 1.3%'
+            },
+            {
+                id: '3coins',
+                name: '3COINS',
+                platform: 'JPrefund',
+                mode: 'fixed',
+                value: 320,
+                desc: 'JPrefund｜第一層每筆定額扣 ¥320'
+            },
+            {
+                id: 'daikoku',
+                name: '大國藥妝',
+                platform: 'J-TaxRefund',
+                mode: 'ex_pct',
+                value: 0,
+                desc: 'J-TaxRefund｜第一層 0% 免手續費'
+            },
+            {
+                id: 'loft',
+                name: 'Loft',
+                platform: '獨立店/J-TaxRefund',
+                mode: 'ex_pct',
+                value: 1.55,
+                desc: '獨立店/J-TaxRefund｜第一層扣未稅價 1.55%'
+            },
+            {
+                id: 'donki',
+                name: '唐吉訶德',
+                platform: 'J-TaxRefund',
+                mode: 'ex_pct',
+                value: 0,
+                desc: 'J-TaxRefund｜第一層 0% 免手續費'
+            }
+        ];
+
+
+        const LEDGER_KEY = 'jp_tax_refund_ledger_2026_v4';
+        const FX_KEY = 'jp_tax_refund_fx_2026';
+
+
+        // ==========================================
+        // 2. 全局狀態（退稅精算與湊單試算共用商店／稅率／折價券）
+        // ==========================================
+        let state = {
+            activeTab: 'calculator',
+            kixMode: true,
+            fxRate: 0.215,
+            storeId: 'uniqlo_gu',        // 6 間之一 或 'manual'
+            manual: {
+                name: '',
+                platform: 'J-TaxRefund', // 'J-TaxRefund' | 'Global Blue' | 'JPrefund' | 'PIE VAT' | '無退稅服務'
+                mode: 'ex_pct',          // 'ex_pct' | 'tax_pct' | 'fixed'
+                value: 0
+            },
+            taxRate: 0.10,               // 0.10 | 0.08
+            calcAmountType: 'incl',      // 'incl' | 'excl'
+            bundleAmountType: 'incl',    // 'incl' | 'excl'
+            couponMode: '0',             // '0' | '3' | '5' | '7' | '8' | 'custom'
+            customCouponType: 'pct',     // 'pct' | 'fixed'
+            customCouponVal: 10,
+            ledger: [],
+            lastCalcCards: null,
+            lastCalcMeta: null
+        };
+
+
+        // ==========================================
+        // 3. 工具函式
+        // ==========================================
+        function fmtJPY(n) {
+            return '¥' + Math.round(n).toLocaleString('ja-JP');
+        }
+
+
+        function fmtTWD(jpy) {
+            return 'NT$' + Math.round(jpy * state.fxRate).toLocaleString('zh-TW');
+        }
+
+
+        function escHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('opacity-0');
+            el.classList.add('opacity-100');
+            setTimeout(() => {
+                el.classList.remove('opacity-100');
+                el.classList.add('opacity-0');
+            }, 2200);
+        }
+
+
+        function getActiveStore() {
+            if (state.storeId === 'manual') {
+                const name = state.manual.name.trim() || '自訂商店';
+                const plat = state.manual.platform;
+                const mode = plat === '無退稅服務' ? 'no_tax_free' : state.manual.mode;
+                const value = Math.max(0, parseFloat(state.manual.value) || 0);
+                let desc = `${plat}｜`;
+                if (plat === '無退稅服務') {
+                    desc = '無退稅服務｜結帳金額即為最終實際花費';
+                } else if (value === 0) {
+                    desc += '第一層 0% 免手續費';
+                } else if (mode === 'ex_pct') {
+                    desc += `第一層扣未稅價 ${value}%`;
+                } else if (mode === 'tax_pct') {
+                    desc += `第一層扣原始消費稅 ${value}%`;
+                } else {
+                    desc += `第一層每筆定額扣 ¥${Math.round(value)}`;
+                }
+                return { id: 'manual', name, platform: plat, mode, value, desc };
+            }
+            return QUICK_STORES.find(s => s.id === state.storeId) || QUICK_STORES[0];
+        }
+
+
+        function isKixSupported(platform) {
+            return ['J-TaxRefund', 'Global Blue', 'JPrefund', '獨立店/J-TaxRefund'].includes(platform);
+        }
+
+
+        function isSelfSupported(platform) {
+            return ['J-TaxRefund', 'JPrefund', '獨立店/J-TaxRefund'].includes(platform);
+        }
+
+
+        function getCouponInfo() {
+            if (state.couponMode === '0') {
+                return { active: false, type: 'pct', value: 0, label: '' };
+            }
+            if (state.couponMode === 'custom') {
+                const v = Math.max(0, parseFloat(state.customCouponVal) || 0);
+                if (v <= 0) return { active: false, type: state.customCouponType, value: 0, label: '' };
+                if (state.customCouponType === 'pct') {
+                    const clamped = Math.min(100, v);
+                    return { active: true, type: 'pct', value: clamped, label: `折價券 ${clamped}% OFF` };
+                }
+                return { active: true, type: 'fixed', value: Math.round(v), label: `折價券 -${fmtJPY(v)}` };
+            }
+            const pct = parseFloat(state.couponMode) || 0;
+            return { active: pct > 0, type: 'pct', value: pct, label: `折價券 ${pct}% OFF` };
+        }
+
+
+        // ==========================================
+        // 4. 共用核心演算法（退稅精算與湊單試算 100% 一致）
+        // ==========================================
+        function computeTaxRefund(rawInputAmount, amountType, taxRate, coupon, store) {
+            const inputVal = Math.max(0, Math.round(rawInputAmount || 0));
+            let paidIncl = 0, taxExcl = 0, rawTax = 0, discountAmt = 0;
+
+
+            // 1. 折價券先扣
+            if (amountType === 'incl') {
+                if (coupon.active) {
+                    paidIncl = coupon.type === 'pct'
+                        ? Math.round(inputVal * (1 - coupon.value / 100))
+                        : Math.max(0, inputVal - coupon.value);
+                    discountAmt = Math.max(0, inputVal - paidIncl);
+                } else {
+                    paidIncl = inputVal;
+                }
+                taxExcl = Math.round(paidIncl / (1 + taxRate));
+                rawTax = paidIncl - taxExcl;
+            } else {
+                if (coupon.active) {
+                    taxExcl = coupon.type === 'pct'
+                        ? Math.round(inputVal * (1 - coupon.value / 100))
+                        : Math.max(0, inputVal - coupon.value);
+                    discountAmt = Math.max(0, inputVal - taxExcl);
+                } else {
+                    taxExcl = inputVal;
+                }
+                rawTax = Math.round(taxExcl * taxRate);
+                paidIncl = taxExcl + rawTax;
+            }
+
+
+            // 2. 門檻檢查與無退稅檢查
+            const isNoTax = store.mode === 'no_tax_free' || store.platform === '無退稅服務';
+            const eligible = !isNoTax && taxExcl >= 5000;
+
+
+            let fee1 = 0, afterFee1 = 0;
+            let kixSupported = isKixSupported(store.platform);
+            let kixFee2 = 0, kixBeforeRound = 0, finalCash = 0, roundDiff = 0;
+            let selfSupported = isSelfSupported(store.platform);
+            let selfFee2 = 0, selfBeforeRound = 0, finalSelf = 0, selfLost = 0;
+            let finalCard = 0;
+
+
+            if (eligible) {
+                // 3. 第一層手續費
+                if (store.mode === 'ex_pct') {
+                    fee1 = Math.round(taxExcl * store.value / 100);
+                } else if (store.mode === 'tax_pct') {
+                    fee1 = Math.round(rawTax * store.value / 100);
+                } else if (store.mode === 'fixed') {
+                    fee1 = Math.min(rawTax, Math.round(store.value));
+                }
+                afterFee1 = Math.max(0, rawTax - fee1);
+
+
+                // 4. 第二層：信用卡
+                finalCard = afterFee1;
+
+
+                // 4. 第二層：關西機場 Cash JAPAN
+                if (kixSupported && afterFee1 > 0) {
+                    kixFee2 = Math.min(500, Math.max(100, Math.round(afterFee1 * 0.1)));
+                    kixBeforeRound = Math.max(0, afterFee1 - kixFee2);
+                    finalCash = Math.round(kixBeforeRound / 50) * 50;
+                    roundDiff = finalCash - kixBeforeRound;
+                }
+
+
+                // 4. 第二層：其他機場 Self Tax Refund
+                if (selfSupported && afterFee1 > 0) {
+                    selfFee2 = Math.round(taxExcl * 0.011);
+                    selfBeforeRound = Math.max(0, afterFee1 - selfFee2);
+                    finalSelf = Math.floor(selfBeforeRound / 100) * 100;
+                    selfLost = selfBeforeRound - finalSelf;
+                }
+            }
+
+
+            return {
+                inputVal,
+                paidIncl,
+                taxExcl,
+                rawTax,
+                discountAmt,
+                isNoTax,
+                eligible,
+                fee1,
+                afterFee1,
+                kixSupported,
+                kixFee2,
+                kixBeforeRound,
+                finalCash,
+                roundDiff,
+                netSpendCash: Math.max(0, paidIncl - finalCash),
+                finalCard,
+                netSpendCard: Math.max(0, paidIncl - finalCard),
+                selfSupported,
+                selfFee2,
+                finalSelf,
+                selfLost,
+                netSpendSelf: Math.max(0, paidIncl - finalSelf)
+            };
+        }
+
+
+        // 由折後含稅反推「折前吊牌含稅」（用於湊單區間顯示）
+        function getPreCouponIncl(targetPaidIncl, coupon) {
+            if (!coupon.active) return targetPaidIncl;
+            if (coupon.type === 'fixed') return targetPaidIncl + coupon.value;
+            if (coupon.value >= 100) return targetPaidIncl;
+            return Math.ceil(targetPaidIncl / (1 - coupon.value / 100));
+        }
+
+
+        // ==========================================
+        // 5. 共用 UI 元件渲染（商店快選＋手動表格、折價券）
+        // ==========================================
+        function renderStoreSelectorInto(mountId, prefix) {
+            const mount = document.getElementById(mountId);
+            const activeStore = getActiveStore();
+            const isManual = state.storeId === 'manual';
+
+
+            const buttonsHtml = QUICK_STORES.map(s => {
+                const active = state.storeId === s.id;
+                const cls = active
+                    ? 'py-2.5 px-2 rounded-xl text-xs font-bold bg-indigoJp text-white shadow-xs transition-all text-center truncate'
+                    : 'py-2.5 px-2 rounded-xl text-xs font-medium bg-paper border border-stone-200 text-stone-700 hover:border-indigoJp/50 hover:text-indigoJp transition-all text-center truncate';
+                return `<button type="button" onclick="selectStore('{cls}">${s.name}</button>`;
+            }).join('');
+
+
+            const manualBtnCls = isManual
+                ? 'w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-indigoJp/10 border-2 border-indigoJp text-indigoJp transition-all flex items-center justify-center gap-1.5'
+                : 'w-full py-2.5 px-3 rounded-xl text-xs font-semibold bg-paper border border-dashed border-stone-300 text-stone-600 hover:border-indigoJp/50 hover:text-indigoJp transition-all flex items-center justify-center gap-1.5';
+
+
+            const showFeeInputs = state.manual.platform !== '無退稅服務';
+            const valUnitLabel = state.manual.mode === 'fixed' ? '每筆定額 (¥)' : '手續費率 (%)';
+
+
+            mount.innerHTML = `
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-stone-600">選擇商店（常用 6 店）</span>
+                        <span class="text-[11px] font-semibold text-indigoJp bg-indigoJp/10 px-2 py-0.5 rounded-md truncate max-w-[60%]">${escHtml(activeStore.platform)}</span>
+                    </div>
+
+
+                    <!-- 2x3 常用商店網格 -->
+                    <div class="grid grid-cols-3 gap-2">
+                        ${buttonsHtml}
+                    </div>
+
+
+                    <!-- 手動填寫其他商店按鈕 -->
+                    <button type="button" onclick="selectStore('manual')" class="${manualBtnCls}">
+                        <span>✏️ 手動填寫其他商店</span>
+                    </button>
+
+
+                    <!-- 目前商店費率說明 -->
+                    <div class="text-[11px] text-stone-500 bg-paper/90 border border-stone-200/70 rounded-xl px-3 py-2">
+                        <strong class="text-ink">{escHtml(activeStore.desc)}
+                    </div>
+
+
+                    <!-- 手動填寫展開表格 -->
+                    ${isManual ? `
+                    <div class="bg-paper border border-stone-200 rounded-xl p-3.5 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] text-stone-500 mb-1">商店名稱（選填）</label>
+                                <input type="text" value="${escHtml(state.manual.name)}" oninput="updateManual('name', this.value)" placeholder="自訂商店" class="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-indigoJp">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-stone-500 mb-1">退稅平台</label>
+                                <select onchange="updateManual('platform', this.value)" class="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-indigoJp">
+                                    <option value="J-TaxRefund" ${state.manual.platform === 'J-TaxRefund' ? 'selected' : ''}>J-TaxRefund（支援關西領現）</option>
+                                    <option value="Global Blue" ${state.manual.platform === 'Global Blue' ? 'selected' : ''}>Global Blue（支援關西領現）</option>
+                                    <option value="JPrefund" ${state.manual.platform === 'JPrefund' ? 'selected' : ''}>JPrefund（支援關西領現）</option>
+                                    <option value="PIE VAT" ${state.manual.platform === 'PIE VAT' ? 'selected' : ''}>PIE VAT（關西不支援領現）</option>
+                                    <option value="無退稅服務" ${state.manual.platform === '無退稅服務' ? 'selected' : ''}>無退稅服務</option>
+                                </select>
+                            </div>
+                        </div>
+                        ${showFeeInputs ? `
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] text-stone-500 mb-1">手續費計算方式</label>
+                                <select onchange="updateManual('mode', this.value)" class="w-full px-3 py-2 text-xs bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-indigoJp">
+                                    <option value="ex_pct" ${state.manual.mode === 'ex_pct' ? 'selected' : ''}>未稅價 %</option>
+                                    <option value="tax_pct" ${state.manual.mode === 'tax_pct' ? 'selected' : ''}>原始消費稅 %</option>
+                                    <option value="fixed" ${state.manual.mode === 'fixed' ? 'selected' : ''}>每筆定額 ¥</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-stone-500 mb-1">${valUnitLabel}</label>
+                                <input type="number" value="${state.manual.value}" step="0.05" min="0" oninput="updateManual('value', this.value)" class="w-full px-3 py-2 text-xs font-bold bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-indigoJp num">
+                            </div>
+                        </div>
+                        ` : ''}
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+
+        function renderCouponInto(mountId) {
+            const mount = document.getElementById(mountId);
+            const modes = [
+                { k: '0', label: '無' },
+                { k: '3', label: '3%' },
+                { k: '5', label: '5%' },
+                { k: '7', label: '7%' },
+                { k: '8', label: '8%' },
+                { k: 'custom', label: '其他自選' }
+            ];
+
+
+            const btns = modes.map(m => {
+                const active = state.couponMode === m.k;
+                const cls = active
+                    ? 'px-3 py-1.5 rounded-full text-xs font-semibold bg-indigoJp text-white transition-all'
+                    : 'px-3 py-1.5 rounded-full text-xs font-medium bg-surface text-stone-600 hover:bg-stone-200/80 transition-all';
+                return `<button type="button" onclick="setCouponMode('{cls}">${m.label}</button>`;
+            }).join('');
+
+
+            mount.innerHTML = `
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-stone-600">店家折價券</span>
+                        <span class="text-[11px] text-stone-400">先扣折價券，再算門檻與退稅</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">${btns}</div>
+                    ${state.couponMode === 'custom' ? `
+                    <div class="bg-paper border border-stone-200 rounded-xl p-2.5 flex items-center gap-2">
+                        <div class="inline-flex bg-white border border-stone-200 p-0.5 rounded-lg text-[11px] shrink-0">
+                            <button type="button" onclick="setCustomCouponType('pct')" class="px-2.5 py-1 rounded-md transition-all ${state.customCouponType === 'pct' ? 'font-semibold bg-indigoJp text-white' : 'font-medium text-stone-500'}">% OFF</button>
+                            <button type="button" onclick="setCustomCouponType('fixed')" class="px-2.5 py-1 rounded-md transition-all ${state.customCouponType === 'fixed' ? 'font-semibold bg-indigoJp text-white' : 'font-medium text-stone-500'}">固定折 ¥</button>
+                        </div>
+                        <input type="number" value="${state.customCouponVal}" min="0" step="1" oninput="updateCustomCouponVal(this.value)" class="flex-1 px-3 py-1.5 text-sm font-bold text-ink bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-indigoJp num" placeholder="輸入數值">
+                    </div>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+
+        // ==========================================
+        // 6. 狀態更新事件
+        // ==========================================
+        function selectStore(id) {
+            state.storeId = id;
+            renderSharedControls();
+            renderAll();
+        }
+
+
+        function updateManual(field, val) {
+            state.manual[field] = val;
+            if (field === 'platform' || field === 'mode') {
+                renderSharedControls();
+            }
+            renderAll();
+        }
+
+
+        function setTaxRate(rate) {
+            state.taxRate = rate;
+            document.querySelectorAll('.tax-btn-10').forEach(el => {
+                el.className = rate === 0.10
+                    ? 'tax-btn-10 px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                    : 'tax-btn-10 px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            });
+            document.querySelectorAll('.tax-btn-8').forEach(el => {
+                el.className = rate === 0.08
+                    ? 'tax-btn-8 px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                    : 'tax-btn-8 px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            });
+            renderAll();
+        }
+
+
+        function setCalcAmountType(type) {
+            state.calcAmountType = type;
+            document.getElementById('calc-btn-incl').className = type === 'incl'
+                ? 'px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                : 'px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            document.getElementById('calc-btn-excl').className = type === 'excl'
+                ? 'px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                : 'px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            renderCalc();
+        }
+
+
+        function setBundleAmountType(type) {
+            state.bundleAmountType = type;
+            document.getElementById('bundle-btn-incl').className = type === 'incl'
+                ? 'px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                : 'px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            document.getElementById('bundle-btn-excl').className = type === 'excl'
+                ? 'px-2.5 py-1 rounded-md font-semibold bg-white text-ink shadow-2xs transition-all'
+                : 'px-2.5 py-1 rounded-md font-medium text-stone-500 hover:text-ink transition-all';
+            renderBundle();
+        }
+
+
+        function setCouponMode(mode) {
+            state.couponMode = mode;
+            renderCouponInto('calcCouponMount');
+            renderCouponInto('bundleCouponMount');
+            renderAll();
+        }
+
+
+        function setCustomCouponType(type) {
+            state.customCouponType = type;
+            renderCouponInto('calcCouponMount');
+            renderCouponInto('bundleCouponMount');
+            renderAll();
+        }
+
+
+        function updateCustomCouponVal(val) {
+            state.customCouponVal = val;
+            renderAll();
+        }
+
+
+        function clearCalcAmount() {
+            document.getElementById('calcAmountInput').value = '';
+            renderCalc();
+        }
+
+
+        function clearBundleAmount() {
+            document.getElementById('bundleAmountInput').value = '';
+            renderBundle();
+        }
+
+
+        function toggleKixMode() {
+            state.kixMode = !state.kixMode;
+            const btn = document.getElementById('kixModeBtn');
+            const dot = document.getElementById('kixDot');
+            if (state.kixMode) {
+                btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border border-indigoJp/30 bg-indigoJp/10 text-indigoJp';
+                dot.className = 'w-2 h-2 rounded-full bg-indigoJp';
+            } else {
+                btn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all border border-stone-200 bg-surface text-stone-500';
+                dot.className = 'w-2 h-2 rounded-full bg-stone-400';
+            }
+            renderCalc();
+        }
+
+
+        function onFxChange() {
+            const val = parseFloat(document.getElementById('fxRateInput').value);
+            if (!isNaN(val) && val > 0) {
+                state.fxRate = val;
+                try { localStorage.setItem(FX_KEY, String(val)); } catch (e) {}
+                renderCalc();
+                renderLedger();
+            }
+        }
+
+
+        function switchTab(tab) {
+            state.activeTab = tab;
+            ['calculator', 'bundle', 'ledger'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                const extra = t === 'ledger' ? ' flex items-center justify-center gap-1.5' : '';
+                btn.className = t === tab
+                    ? 'flex-1 py-2.5 text-xs sm:text-sm font-bold border-b-2 border-indigoJp text-indigoJp transition-colors' + extra
+                    : 'flex-1 py-2.5 text-xs sm:text-sm font-medium border-b-2 border-transparent text-stone-500 hover:text-ink transition-colors' + extra;
+            });
+            if (tab === 'bundle') renderBundle();
+            if (tab === 'calculator') renderCalc();
+            if (tab === 'ledger') renderLedger();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+
+        function renderSharedControls() {
+            renderStoreSelectorInto('calcStoreSelectorMount', 'calc');
+            renderStoreSelectorInto('bundleStoreSelectorMount', 'bundle');
+            renderCouponInto('calcCouponMount');
+            renderCouponInto('bundleCouponMount');
+        }
+
+
+        function renderAll() {
+            renderCalc();
+            renderBundle();
+        }
+
+
+        // ==========================================
+        // 7. 分頁 1：退稅精算渲染
+        // ==========================================
+        function renderCalc() {
+            const rawVal = parseFloat(document.getElementById('calcAmountInput').value) || 0;
+            const store = getActiveStore();
+            const coupon = getCouponInfo();
+            const res = computeTaxRefund(rawVal, state.calcAmountType, state.taxRate, coupon, store);
+
+
+            document.getElementById('sumIncl').textContent = fmtJPY(res.paidIncl);
+            document.getElementById('sumExcl').textContent = fmtJPY(res.taxExcl);
+            document.getElementById('sumRawTax').textContent = fmtJPY(res.rawTax);
+
+
+            const statusEl = document.getElementById('calcThresholdStatus');
+            if (res.isNoTax) {
+                statusEl.className = 'text-xs rounded-xl px-3 py-2 font-semibold bg-orange-50 border border-orange-200 text-crimsonJp';
+                statusEl.textContent = '🚫 此商店為「無退稅服務」，結帳實付金額即為最終實際花費。';
+            } else if (res.taxExcl < 5000) {
+                const needExcl = Math.max(0, 5000 - res.taxExcl);
+                statusEl.className = 'text-xs rounded-xl px-3 py-2 font-semibold bg-amber-50 border border-amber-200 text-amber-800 num';
+                statusEl.textContent = `⚠️ 尚未達免稅門檻 ¥5,000（還差未稅 ${fmtJPY(needExcl)}，約含稅 ${fmtJPY(Math.ceil(needExcl * (1 + state.taxRate)))}）`;
+            } else {
+                statusEl.className = 'text-xs rounded-xl px-3 py-2 font-semibold bg-emerald-50 border border-emerald-200 text-emeraldJp num';
+                statusEl.textContent = coupon.active && res.discountAmt > 0
+                    ? `✓ 已達免稅門檻（折價券已省 ${fmtJPY(res.discountAmt)}）`
+                    : '✓ 已達未稅 ¥5,000 免稅門檻';
+            }
+
+
+            const container = document.getElementById('calcResultsContainer');
+            container.innerHTML = '';
+
+
+            // 情況 A：無退稅服務或未達門檻
+            if (res.isNoTax || !res.eligible) {
+                const label = res.isNoTax ? '無退稅' : '未達門檻';
+                state.lastCalcMeta = { storeName: store.name, couponLabel: coupon.active ? coupon.label : '', paidIncl: res.paidIncl };
+                state.lastCalcCards = [{
+                    id: 'direct', methodLabel: label, netRefund: 0, netSpend: res.paidIncl
+                }];
+
+
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border-2 ${res.isNoTax ? 'border-crimsonJp/35' : 'border-amber-300'} p-4 sm:p-5 space-y-4 shadow-xs">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div class="bg-paper border border-stone-200 rounded-xl p-3">
+                                <div class="text-[11px] font-semibold text-stone-500">實拿退稅</div>
+                                <div class="text-2xl font-extrabold text-stone-400 mt-0.5 num">¥0</div>
+                                <div class="text-[11px] text-stone-400 mt-0.5">${res.isNoTax ? '無退稅服務' : '未滿未稅 ¥5,000'}</div>
+                            </div>
+                            <div class="bg-indigoJp/5 border-2 border-indigoJp/25 rounded-xl p-3">
+                                <div class="text-[11px] font-bold text-indigoJp">退稅後實際花費</div>
+                                <div class="text-2xl font-extrabold text-indigoJp mt-0.5 num">${fmtJPY(res.paidIncl)}</div>
+                                <div class="text-[11px] font-semibold text-indigoJp/75 mt-0.5 num">約 ${fmtTWD(res.paidIncl)}</div>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" id="note-direct" placeholder="備註（選填，如：伴手禮、扭蛋）" class="flex-1 px-3 py-2 text-xs bg-paper border border-stone-200 rounded-xl focus:outline-none focus:border-indigoJp">
+                            <button type="button" onclick="saveCalcToLedger('direct')" class="shrink-0 px-4 py-2 text-xs font-bold text-white bg-indigoJp hover:opacity-90 rounded-xl transition-opacity">＋ 存入退稅帳本</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+
+            // 情況 B：符合免稅資格，組裝領款卡片
+            const cards = [];
+
+
+            // 卡片 1：關西機場領現 (Cash JAPAN)
+            let roundBadge = null;
+            if (res.kixSupported) {
+                if (res.roundDiff > 0) {
+                    roundBadge = { cls: 'bg-emerald-50 text-emeraldJp border-emerald-200', text: `✨ 進位倒賺 +¥${res.roundDiff}` };
+                } else if (res.roundDiff < 0) {
+                    roundBadge = { cls: 'bg-orange-50 text-crimsonJp border-orange-200', text: `⚠️ 被捨去 -¥${Math.abs(res.roundDiff)}` };
+                } else {
+                    roundBadge = { cls: 'bg-stone-100 text-stone-500 border-stone-200', text: '剛好整數' };
+                }
+            }
+
+
+            cards.push({
+                id: 'cash_japan',
+                title: '關西機場領現（Cash JAPAN）',
+                methodLabel: '機場領現',
+                supported: res.kixSupported,
+                unsupportedMsg: '⚠️ 關西機場 Cash JAPAN 不支援 PIE VAT，請改用信用卡退刷。',
+                netRefund: res.finalCash,
+                netSpend: res.netSpendCash,
+                fee1: res.fee1,
+                fee2: res.kixFee2,
+                roundBadge,
+                tip: res.kixSupported ? '第二層收 10%（最低 ¥100、上限 ¥500），並以 50 日圓四捨五入。' : null
+            });
+
+
+            // 卡片 2：信用卡退刷
+            let cardTip = '一般台幣卡須留意約 1% 刷退匯差（多數銀行不退原 1.5% 海外手續費）。';
+            if (store.platform === 'Global Blue') {
+                cardTip = '💡 Global Blue 建議優先綁 JCB 避開 DCC 高匯損；一般台幣卡另留意約 1% 匯差。';
+            } else if (store.platform === 'J-TaxRefund' && res.afterFee1 > 0 && res.afterFee1 < 2000) {
+                cardTip = '💡 J-TaxRefund 實退未滿 ¥2,000 請避開 Visa（會另扣 0.7 美元），建議改綁 JCB／Mastercard。';
+            } else if (store.platform === 'PIE VAT') {
+                cardTip = '💡 PIE VAT 僅能退信用卡，綁卡時請務必選擇日圓結算。';
+            }
+
+
+            cards.push({
+                id: 'credit_card',
+                title: '信用卡退刷',
+                methodLabel: '信用卡',
+                supported: true,
+                unsupportedMsg: '',
+                netRefund: res.finalCard,
+                netSpend: res.netSpendCard,
+                fee1: res.fee1,
+                fee2: 0,
+                roundBadge: null,
+                tip: cardTip
+            });
+
+
+            // 卡片 3：其他機場 Self Tax Refund（僅關閉關西機場模式顯示）
+            if (!state.kixMode) {
+                const selfBadge = res.selfSupported
+                    ? (res.selfLost > 0
+                        ? { cls: 'bg-orange-50 text-crimsonJp border-orange-200', text: `⚠️ 尾數捨去 -¥${res.selfLost}` }
+                        : { cls: 'bg-stone-100 text-stone-500 border-stone-200', text: '剛好整數' })
+                    : null;
+
+
+                cards.push({
+                    id: 'self_tax_refund',
+                    title: '其他機場領現（Self Tax Refund）',
+                    methodLabel: '其他機場領現',
+                    supported: res.selfSupported,
+                    unsupportedMsg: `⚠️ ${store.platform} 不支援 Self Tax Refund（羽田／成田／那霸機台）。`,
+                    netRefund: res.finalSelf,
+                    netSpend: res.netSpendSelf,
+                    fee1: res.fee1,
+                    fee2: res.selfFee2,
+                    roundBadge: selfBadge,
+                    tip: '羽田／成田／那霸適用：第二層收未稅價 1.1%（無上限），未滿 ¥100 無條件捨去。'
+                });
+            }
+
+
+            let maxRefund = -1;
+            cards.forEach(c => {
+                if (c.supported && c.netRefund > maxRefund) maxRefund = c.netRefund;
+            });
+
+
+            state.lastCalcMeta = {
+                storeName: store.name,
+                couponLabel: coupon.active ? coupon.label : '',
+                paidIncl: res.paidIncl
+            };
+            state.lastCalcCards = cards;
+
+
+            cards.forEach(c => {
+                const isBest = c.supported && maxRefund > 0 && c.netRefund === maxRefund;
+                const effRate = res.paidIncl > 0 ? ((c.netRefund / res.paidIncl) * 100).toFixed(1) : '0.0';
+                const card = document.createElement('div');
+
+
+                if (!c.supported) {
+                    card.className = 'bg-surface/70 rounded-2xl border border-stone-200 p-4 opacity-80';
+                    card.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-500">${c.title}</h3>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-stone-200 text-stone-600">不支援</span>
+                        </div>
+                        <p class="text-xs text-crimsonJp font-medium mt-2">${c.unsupportedMsg}</p>
+                    `;
+                    container.appendChild(card);
+                    return;
+                }
+
+
+                card.className = isBest
+                    ? 'bg-white rounded-2xl border-2 border-emeraldJp p-4 sm:p-5 space-y-3.5 shadow-sm'
+                    : 'bg-white rounded-2xl border border-stone-200/90 p-4 sm:p-5 space-y-3.5 shadow-xs';
+
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-sm sm:text-base font-bold text-ink">${c.title}</h3>
+                            ${c.roundBadge ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold border num {c.roundBadge.text}</span>` : ''}
+                        </div>
+                        ${isBest ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emeraldJp border border-emerald-200">🏆 最划算</span>` : ''}
+                    </div>
+
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                            <div class="text-[11px] font-semibold text-emeraldJp">實拿退稅</div>
+                            <div class="text-xl sm:text-2xl font-extrabold text-emeraldJp mt-0.5 num">+${fmtJPY(c.netRefund)}</div>
+                            <div class="text-[11px] text-emerald-700/80 mt-0.5 num">實質省下 ${effRate}%</div>
+                        </div>
+                        <div class="bg-indigoJp/5 border-2 border-indigoJp/25 rounded-xl p-3">
+                            <div class="text-[11px] font-bold text-indigoJp">退稅後實際花費</div>
+                            <div class="text-xl sm:text-2xl font-extrabold text-indigoJp mt-0.5 num">${fmtJPY(c.netSpend)}</div>
+                            <div class="text-[11px] font-semibold text-indigoJp/75 mt-0.5 num">約 ${fmtTWD(c.netSpend)}</div>
+                        </div>
+                    </div>
+
+
+                    <div class="space-y-1 text-xs text-stone-500">
+                        <div class="flex flex-wrap gap-x-4 gap-y-1 num">
+                            <span>第一層：<strong class="text-ink">${c.fee1 > 0 ? '-' + fmtJPY(c.fee1) : '¥0'}</strong></span>
+                            <span>第二層：<strong class="text-ink">${c.fee2 > 0 ? '-' + fmtJPY(c.fee2) : '¥0'}</strong></span>
+                        </div>
+                        ${c.tip ? `<div class="text-[11px] text-stone-500 leading-relaxed">${c.tip}</div>` : ''}
+                    </div>
+
+
+                    <div class="flex gap-2 pt-1">
+                        <input type="text" id="note-${c.id}" placeholder="備註（選填，如：發熱衣、藥妝）" class="flex-1 min-w-0 px-3 py-2 text-xs bg-paper border border-stone-200 rounded-xl focus:outline-none focus:border-indigoJp">
+                        <button type="button" onclick="saveCalcToLedger('${c.id}')" class="shrink-0 px-3.5 py-2 text-xs font-bold text-indigoJp bg-indigoJp/10 hover:bg-indigoJp hover:text-white rounded-xl transition-colors">
+                            ＋ 存入退稅帳本
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+
+        // ==========================================
+        // 8. 分頁 2：湊單試算（精確逐 1 日圓掃描共用公式）
+        // ==========================================
+        function findNextGoldenRanges(startPaidIncl, count, taxRate, store) {
+            const noCoupon = { active: false, type: 'pct', value: 0, label: '' };
+            const minEligibleIncl = Math.ceil(5000 * (1 + taxRate));
+            let p = Math.max(minEligibleIncl, Math.round(startPaidIncl));
+            const maxScan = p + 60000;
+            const ranges = [];
+
+
+            let inRange = false;
+            let cur = null;
+
+
+            for (; p <= maxScan && ranges.length < count; p++) {
+                const r = computeTaxRefund(p, 'incl', taxRate, noCoupon, store);
+                if (!r.eligible || r.finalCash <= 0) continue;
+
+
+                const isGolden = r.roundDiff > 0;
+                if (isGolden) {
+                    if (!inRange || (cur && cur.cash !== r.finalCash)) {
+                        if (inRange && cur) {
+                            ranges.push(cur);
+                            if (ranges.length >= count) break;
+                        }
+                        inRange = true;
+                        cur = {
+                            minIncl: p,
+                            maxIncl: p,
+                            minExcl: r.taxExcl,
+                            maxExcl: r.taxExcl,
+                            cash: r.finalCash,
+                            maxGain: r.roundDiff,
+                            minGain: r.roundDiff
+                        };
+                    } else {
+                        cur.maxIncl = p;
+                        cur.maxExcl = r.taxExcl;
+                        cur.maxGain = Math.max(cur.maxGain, r.roundDiff);
+                        cur.minGain = Math.min(cur.minGain, r.roundDiff);
+                    }
+                } else {
+                    if (inRange && cur) {
+                        ranges.push(cur);
+                        inRange = false;
+                        cur = null;
+                    }
+                }
+            }
+            if (inRange && cur && ranges.length < count) {
+                ranges.push(cur);
+            }
+            return ranges;
+        }
+
+
+        // 掃描里程碑：脫離 ¥100 低消 (afterFee1 >= 1000) 與 ¥500 封頂 (afterFee1 >= 5000)
+        function findMilestonePaidIncl(targetAfterFee1, taxRate, store) {
+            const noCoupon = { active: false, type: 'pct', value: 0, label: '' };
+            const minIncl = Math.ceil(5000 * (1 + taxRate));
+            // 先粗掃再細掃，兼顧速度與 1 日圓精準度
+            let coarse = minIncl;
+            const limit = 300000;
+            while (coarse <= limit) {
+                const r = computeTaxRefund(coarse, 'incl', taxRate, noCoupon, store);
+                if (r.eligible && r.afterFee1 >= targetAfterFee1) break;
+                coarse += 100;
+            }
+            if (coarse > limit) return null;
+            let p = Math.max(minIncl, coarse - 100);
+            for (; p <= coarse; p++) {
+                const r = computeTaxRefund(p, 'incl', taxRate, noCoupon, store);
+                if (r.eligible && r.afterFee1 >= targetAfterFee1) {
+                    return { paidIncl: p, taxExcl: r.taxExcl };
+                }
+            }
+            return null;
+        }
+
+
+        function renderBundle() {
+            const store = getActiveStore();
+            const coupon = getCouponInfo();
+            const diagEl = document.getElementById('bundleDiagnosisCard');
+            const rangesCard = document.getElementById('bundleRangesCard');
+            const milestonesCard = document.getElementById('bundleMilestonesCard');
+
+
+            // 情況 1：PIE VAT 或 無退稅服務
+            if (store.mode === 'no_tax_free' || !isKixSupported(store.platform)) {
+                rangesCard.classList.add('hidden');
+                milestonesCard.classList.add('hidden');
+                const isNoTax = store.mode === 'no_tax_free';
+                diagEl.innerHTML = `
+                    <div class="bg-white rounded-2xl border-2 border-stone-300 p-5 space-y-2 shadow-xs">
+                        <div class="text-sm font-bold text-ink">${isNoTax ? '🚫 此商店無提供退稅服務' : 'ℹ️ 此平台不支援關西機場 Cash JAPAN 領現'}</div>
+                        <p class="text-xs text-stone-500 leading-relaxed">
+                            ${isNoTax
+                                ? '無退稅商店沒有免稅門檻與進位規則，請直接依實際需要選購。'
+                                : 'PIE VAT 僅支援退回信用卡，沒有 50 日圓進位／捨去規則，只要折後未稅滿 <strong>¥5,000</strong> 即可全額退刷。'}
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+
+            const rawInputStr = document.getElementById('bundleAmountInput').value.trim();
+            const hasInput = rawInputStr !== '' && parseFloat(rawInputStr) > 0;
+            const rawVal = hasInput ? parseFloat(rawInputStr) : 0;
+
+
+            const minEligibleIncl = Math.ceil(5000 * (1 + state.taxRate));
+            let scanStartIncl = minEligibleIncl;
+
+
+            // 情況 2：未輸入購物車金額 -> 顯示最低觸發進位門檻
+            if (!hasInput) {
+                const firstRanges = findNextGoldenRanges(minEligibleIncl, 5, state.taxRate, store);
+                const first = firstRanges[0];
+                const minTagIncl = first ? getPreCouponIncl(first.minIncl, coupon) : 0;
+                const maxTagIncl = first ? getPreCouponIncl(first.maxIncl, coupon) : 0;
+
+
+                diagEl.innerHTML = first ? `
+                    <div class="bg-white rounded-2xl border-2 border-indigoJp/35 p-4 sm:p-5 space-y-3 shadow-xs">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-bold text-indigoJp bg-indigoJp/10 px-2.5 py-1 rounded-full">🎯 最低黃金進位門檻</span>
+                            <span class="text-xs font-bold text-emeraldJp num">最高倒賺 +¥${first.maxGain}</span>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="text-lg sm:text-xl font-extrabold text-ink num">
+                                含稅 ${fmtJPY(minTagIncl)} ～ ${fmtJPY(maxTagIncl)}
+                            </div>
+                            <div class="text-xs text-stone-500 num">
+                                折後未稅 ${fmtJPY(first.minExcl)} ～ {fmtJPY(first.cash)}</strong>
+                            </div>
+                        </div>
+                        <p class="text-xs text-stone-500 leading-relaxed">
+                            💡 別剛好卡在會被無條件捨去的金額！照上方區間消費，即可觸發 Cash JAPAN 進位多拿零錢。
+                        </p>
+                        <button type="button" onclick="applyBundleToCalc(${minTagIncl})" class="w-full py-2.5 text-xs font-bold text-white bg-indigoJp hover:opacity-90 rounded-xl transition-opacity">
+                            帶入退稅精算（含稅 ${fmtJPY(minTagIncl)}）
+                        </button>
+                    </div>
+                ` : '';
+
+
+                renderBundleRangesList(firstRanges, coupon);
+                renderBundleMilestones(store, coupon);
+                return;
+            }
+
+
+            // 有輸入購物車金額
+            const curRes = computeTaxRefund(rawVal, state.bundleAmountType, state.taxRate, coupon, store);
+            const curTagIncl = state.bundleAmountType === 'incl'
+                ? Math.round(rawVal)
+                : Math.round(rawVal * (1 + state.taxRate));
+
+
+            // 情況 3：未滿免稅門檻（折後未稅 < ¥5,000）
+            if (!curRes.eligible) {
+                const needExcl = Math.max(0, 5000 - curRes.taxExcl);
+                const firstRanges = findNextGoldenRanges(minEligibleIncl, 5, state.taxRate, store);
+                const first = firstRanges[0];
+                const targetTagIncl = first ? getPreCouponIncl(first.minIncl, coupon) : minEligibleIncl;
+                const addToGoldenIncl = Math.max(0, targetTagIncl - curTagIncl);
+
+
+                diagEl.innerHTML = `
+                    <div class="bg-white rounded-2xl border-2 border-amber-400 p-4 sm:p-5 space-y-3 shadow-xs">
+                        <div class="text-sm font-bold text-amber-800">⚠️ 尚未達免稅門檻 ¥5,000</div>
+                        <div class="text-xs text-stone-600 space-y-1 num leading-relaxed">
+                            <div>目前折後未稅 <strong>{fmtJPY(needExcl)}</strong> 才具免稅資格。</div>
+                            ${first ? `<div>🎯 直接湊到第一個進位黃金點只要再買 <strong>含稅 ${fmtJPY(addToGoldenIncl)}</strong>（湊滿含稅 {fmtJPY(first.cash)}</strong>！</div>` : ''}
+                        </div>
+                        ${first ? `
+                        <button type="button" onclick="applyBundleToCalc(${targetTagIncl})" class="w-full py-2.5 text-xs font-bold text-white bg-indigoJp hover:opacity-90 rounded-xl transition-opacity">
+                            帶入退稅精算（含稅 ${fmtJPY(targetTagIncl)}）
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+
+
+                renderBundleRangesList(firstRanges, coupon);
+                renderBundleMilestones(store, coupon);
+                return;
+            }
+
+
+            // 情況 4 & 5：已達免稅門檻
+            scanStartIncl = curRes.paidIncl;
+            const nextRanges = findNextGoldenRanges(scanStartIncl, 5, state.taxRate, store);
+
+
+            if (curRes.roundDiff > 0) {
+                // 情況 5：已在進位區間！計算安全加買額度
+                const noCoupon = { active: false, type: 'pct', value: 0, label: '' };
+                let safeMaxPaidIncl = curRes.paidIncl;
+                for (let p = curRes.paidIncl + 1; p <= curRes.paidIncl + 3000; p++) {
+                    const r = computeTaxRefund(p, 'incl', state.taxRate, noCoupon, store);
+                    if (r.roundDiff > 0 && r.finalCash === curRes.finalCash) {
+                        safeMaxPaidIncl = p;
+                    } else {
+                        break;
+                    }
+                }
+                const safeExtraPaid = Math.max(0, safeMaxPaidIncl - curRes.paidIncl);
+                const safeExtraTag = Math.max(0, getPreCouponIncl(safeMaxPaidIncl, coupon) - curTagIncl);
+
+
+                diagEl.innerHTML = `
+                    <div class="bg-white rounded-2xl border-2 border-emeraldJp p-4 sm:p-5 space-y-3 shadow-xs">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-sm font-bold text-emeraldJp">🎉 完美！目前已觸發進位，倒賺 +¥${curRes.roundDiff}</span>
+                            <span class="text-xs font-bold bg-emerald-50 text-emeraldJp px-2.5 py-0.5 rounded-full num">領現 ${fmtJPY(curRes.finalCash)}</span>
+                        </div>
+                        <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3 text-xs text-emerald-900 space-y-1 num">
+                            <div>安全加買額度：再多買 <strong>含稅 {coupon.active ? `（折後實付 ${fmtJPY(safeExtraPaid)}）` : ''} 以內，都不會掉出這個進位區間。</div>
+                            <div>目前退稅後實際花費：<strong>${fmtJPY(curRes.netSpendCash)}</strong>（約 ${fmtTWD(curRes.netSpendCash)}）</div>
+                        </div>
+                        <button type="button" onclick="applyBundleToCalc(${curTagIncl})" class="w-full py-2.5 text-xs font-bold text-indigoJp bg-indigoJp/10 hover:bg-indigoJp hover:text-white rounded-xl transition-colors">
+                            帶入退稅精算
+                        </button>
+                    </div>
+                `;
+            } else {
+                // 情況 4：目前會被捨去 (roundDiff < 0) 或剛好整數 (roundDiff === 0)
+                // 尋找下一個能讓 finalCash 跳級且 roundDiff > 0 的點
+                const nextGolden = nextRanges.find(rg => rg.minIncl > curRes.paidIncl) || nextRanges[0];
+                const addPaidIncl = nextGolden ? Math.max(0, nextGolden.minIncl - curRes.paidIncl) : 0;
+                const addExcl = nextGolden ? Math.max(0, nextGolden.minExcl - curRes.taxExcl) : 0;
+                const targetTagIncl = nextGolden ? getPreCouponIncl(nextGolden.minIncl, coupon) : curTagIncl;
+                const addTagIncl = Math.max(0, targetTagIncl - curTagIncl);
+                const extraCashGain = nextGolden ? Math.max(0, nextGolden.cash - curRes.finalCash) : 0;
+                const netExtraCost = Math.max(0, addPaidIncl - extraCashGain);
+
+
+                diagEl.innerHTML = `
+                    <div class="bg-white rounded-2xl border-2 border-amber-400 p-4 sm:p-5 space-y-3 shadow-xs">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-sm font-bold text-crimsonJp">
+                                ${curRes.roundDiff < 0 ? `⚠️ 目前會被捨去 -¥${Math.abs(curRes.roundDiff)}` : 'ℹ️ 目前為剛好整數（未賺到進位）'}
+                            </span>
+                            <span class="text-xs font-bold bg-orange-50 text-crimsonJp px-2.5 py-0.5 rounded-full num">目前領現 ${fmtJPY(curRes.finalCash)}</span>
+                        </div>
+                        ${nextGolden ? `
+                        <div class="bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-950 space-y-1.5 leading-relaxed num">
+                            <div class="font-bold text-amber-900">🎯 最佳補湊建議：</div>
+                            <div>
+                                只要再多買 <strong>含稅 ${fmtJPY(addTagIncl)}</strong>（未稅約 {fmtJPY(nextGolden.cash)}</strong>（多拿 {fmtJPY(netExtraCost)}</strong>）！
+                            </div>
+                        </div>
+                        <button type="button" onclick="applyBundleToCalc(${targetTagIncl})" class="w-full py-2.5 text-xs font-bold text-white bg-indigoJp hover:opacity-90 rounded-xl transition-opacity">
+                            帶入退稅精算（湊滿含稅 ${fmtJPY(targetTagIncl)}）
+                        </button>
+                        ` : ''}
+                    </div>
+                `;
+            }
+
+
+            renderBundleRangesList(nextRanges, coupon);
+            renderBundleMilestones(store, coupon);
+        }
+
+
+        function renderBundleRangesList(ranges, coupon) {
+            const card = document.getElementById('bundleRangesCard');
+            const list = document.getElementById('bundleRangesList');
+            if (!ranges || ranges.length === 0) {
+                card.classList.add('hidden');
+                return;
+            }
+            card.classList.remove('hidden');
+            list.innerHTML = ranges.map((rg, idx) => {
+                const minTag = getPreCouponIncl(rg.minIncl, coupon);
+                const maxTag = getPreCouponIncl(rg.maxIncl, coupon);
+                const inclText = coupon.active
+                    ? `吊牌含稅 {fmtJPY(maxTag)} <span class="text-stone-400">（折後 {fmtJPY(rg.maxIncl)}）</span>`
+                    : `含稅 {fmtJPY(rg.maxIncl)}`;
+                return `
+                    <div class="bg-paper rounded-xl border border-stone-200/70 p-3 flex items-center justify-between gap-3">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigoJp/10 text-indigoJp">#${idx + 1}</span>
+                                <span class="text-xs font-bold text-ink num">${inclText}</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-stone-500 num">
+                                <span>未稅 {fmtJPY(rg.maxExcl)}</span>
+                                <span class="font-bold text-emeraldJp">領現 ${fmtJPY(rg.cash)}</span>
+                                <span class="text-emerald-700">倒賺 +¥{rg.maxGain}</span>
+                            </div>
+                        </div>
+                        <button type="button" onclick="applyBundleToCalc(${minTag})" class="shrink-0 px-3 py-2 text-xs font-bold text-indigoJp bg-white border border-indigoJp/30 hover:bg-indigoJp hover:text-white rounded-xl transition-colors">
+                            帶入精算
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+
+        function renderBundleMilestones(store, coupon) {
+            const card = document.getElementById('bundleMilestonesCard');
+            const grid = document.getElementById('bundleMilestonesGrid');
+            const m100 = findMilestonePaidIncl(1000, state.taxRate, store);
+            const m500 = findMilestonePaidIncl(5000, state.taxRate, store);
+
+
+            if (!m100 && !m500) {
+                card.classList.add('hidden');
+                return;
+            }
+            card.classList.remove('hidden');
+
+
+            const m100Tag = m100 ? getPreCouponIncl(m100.paidIncl, coupon) : 0;
+            const m500Tag = m500 ? getPreCouponIncl(m500.paidIncl, coupon) : 0;
+
+
+            grid.innerHTML = `
+                <div class="bg-paper rounded-xl border border-stone-200/70 p-3.5 space-y-1">
+                    <div class="text-xs font-bold text-indigoJp">脫離 ¥100 低消點</div>
+                    <div class="text-base font-extrabold text-ink num">${m100 ? `含稅 ${fmtJPY(m100Tag)}` : '—'}</div>
+                    <div class="text-[11px] text-stone-500 num">${m100 ? `折後未稅 ${fmtJPY(m100.taxExcl)}（第一層扣完達 ¥1,000）` : ''}</div>
+                    <p class="text-[11px] text-stone-400 pt-0.5">超過此金額才不再吃 ¥100 最低手續費虧。</p>
+                </div>
+                <div class="bg-paper rounded-xl border border-stone-200/70 p-3.5 space-y-1">
+                    <div class="text-xs font-bold text-emeraldJp">達 ¥500 手續費封頂點</div>
+                    <div class="text-base font-extrabold text-ink num">${m500 ? `含稅 ${fmtJPY(m500Tag)}` : '—'}</div>
+                    <div class="text-[11px] text-stone-500 num">${m500 ? `折後未稅 ${fmtJPY(m500.taxExcl)}（第一層扣完達 ¥5,000）` : ''}</div>
+                    <p class="text-[11px] text-stone-400 pt-0.5">超過此金額，多買的部分 Cash JAPAN 免再抽 10%。</p>
+                </div>
+            `;
+        }
+
+
+        function applyBundleToCalc(targetIncl) {
+            setCalcAmountType('incl');
+            document.getElementById('calcAmountInput').value = targetIncl;
+            switchTab('calculator');
+            showToast(`已帶入含稅 ${fmtJPY(targetIncl)} 至退稅精算`);
+        }
+
+
+        // ==========================================
+        // 9. 分頁 3：退稅帳本（localStorage + CSV 匯出）
+        // ==========================================
+        function loadLedger() {
+            try {
+                const raw = localStorage.getItem(LEDGER_KEY);
+                state.ledger = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                state.ledger = [];
+            }
+        }
+
+
+        function saveLedger() {
+            try {
+                localStorage.setItem(LEDGER_KEY, JSON.stringify(state.ledger));
+            } catch (e) {}
+        }
+
+
+        function formatNow() {
+            const d = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            return `{d.getDate()} {pad(d.getMinutes())}`;
+        }
+
+
+        function saveCalcToLedger(cardId) {
+            if (!state.lastCalcCards || !state.lastCalcMeta) return;
+            const c = state.lastCalcCards.find(x => x.id === cardId);
+            if (!c) return;
+            const noteEl = document.getElementById(`note-${cardId}`);
+            const note = noteEl ? noteEl.value.trim() : '';
+
+
+            state.ledger.unshift({
+                id: Date.now().toString(),
+                timestamp: formatNow(),
+                storeName: state.lastCalcMeta.storeName,
+                methodLabel: c.methodLabel,
+                couponLabel: state.lastCalcMeta.couponLabel,
+                note,
+                inclAmt: state.lastCalcMeta.paidIncl,
+                netRefund: c.netRefund,
+                netSpend: c.netSpend
+            });
+            saveLedger();
+            renderLedger();
+            if (noteEl) noteEl.value = '';
+            showToast('已存入退稅帳本');
+        }
+
+
+        function deleteLedgerItem(id) {
+            state.ledger = state.ledger.filter(x => x.id !== id);
+            saveLedger();
+            renderLedger();
+            showToast('已刪除紀錄');
+        }
+
+
+        function openClearModal() {
+            const m = document.getElementById('clearModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+
+        function closeClearModal() {
+            const m = document.getElementById('clearModal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+
+        function confirmClear() {
+            state.ledger = [];
+            saveLedger();
+            renderLedger();
+            closeClearModal();
+            showToast('已清空退稅帳本');
+        }
+
+
+        function exportCSV() {
+            if (state.ledger.length === 0) return;
+            const headers = ['時間', '商店', '領款方式', '折價券', '備註', '結帳實付(JPY)', '實拿退稅(JPY)', '實際花費(JPY)', '約合台幣(TWD)'];
+            const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const rows = state.ledger.map(item => [
+                item.timestamp || '',
+                item.storeName,
+                item.methodLabel,
+                item.couponLabel || '',
+                item.note || '',
+                item.inclAmt,
+                item.netRefund,
+                item.netSpend,
+                Math.round(item.netSpend * state.fxRate)
+            ].map(esc).join(','));
+
+
+            const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `日本退稅帳本_${new Date().toISOString().slice(0, 10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('已匯出 CSV 備份檔');
+        }
+
+
+        function renderLedger() {
+            const count = state.ledger.length;
+            const badge = document.getElementById('ledgerBadge');
+            const toolbar = document.getElementById('ledgerToolbar');
+
+
+            badge.textContent = count;
+            badge.classList.toggle('hidden', count === 0);
+            toolbar.classList.toggle('hidden', count === 0);
+
+
+            let totalIncl = 0, totalRefund = 0, totalNet = 0;
+            state.ledger.forEach(item => {
+                totalIncl += item.inclAmt;
+                totalRefund += item.netRefund;
+                totalNet += item.netSpend;
+            });
+
+
+            document.getElementById('ledgerTotalNet').textContent = fmtJPY(totalNet);
+            document.getElementById('ledgerTotalNetTwd').textContent = `約 ${fmtTWD(totalNet)}`;
+            document.getElementById('ledgerTotalIncl').textContent = fmtJPY(totalIncl);
+            document.getElementById('ledgerTotalRefund').textContent = '+' + fmtJPY(totalRefund);
+            document.getElementById('ledgerTotalCount').textContent = `${count} 筆`;
+
+
+            const list = document.getElementById('ledgerList');
+            if (count === 0) {
+                list.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-dashed border-stone-300 py-10 px-4 text-center space-y-1">
+                        <div class="text-sm font-medium text-stone-500">尚未有任何紀錄</div>
+                        <p class="text-xs text-stone-400">在「退稅精算」試算後，點選「＋ 存入退稅帳本」即可加入。</p>
+                    </div>
+                `;
+                return;
+            }
+
+
+            list.innerHTML = state.ledger.map(item => `
+                <div class="bg-white rounded-2xl border border-stone-200/80 p-3.5 space-y-2.5 shadow-xs">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-sm font-bold text-ink">${escHtml(item.storeName)}</span>
+                                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-paper border border-stone-200 text-stone-600">${escHtml(item.methodLabel)}</span>
+                                ${item.couponLabel ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emeraldJp">${escHtml(item.couponLabel)}</span>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1.5 text-[11px] text-stone-400">
+                                <span class="num">${escHtml(item.timestamp || '')}</span>
+                                ${item.note ? `<span class="text-stone-600">・${escHtml(item.note)}</span>` : ''}
+                            </div>
+                        </div>
+                        <button type="button" onclick="deleteLedgerItem('${item.id}')" class="p-1.5 text-stone-400 hover:text-crimsonJp rounded-lg transition-colors shrink-0" title="刪除">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-2 border-t border-stone-100 text-xs items-center num">
+                        <div>
+                            <div class="text-[10px] text-stone-400">結帳實付</div>
+                            <div class="font-semibold text-ink mt-0.5">${fmtJPY(item.inclAmt)}</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-emeraldJp">實拿退稅</div>
+                            <div class="font-bold text-emeraldJp mt-0.5">${item.netRefund > 0 ? '+' + fmtJPY(item.netRefund) : '¥0'}</div>
+                        </div>
+                        <div class="bg-indigoJp/5 rounded-lg px-2.5 py-1.5 text-right">
+                            <div class="text-[10px] font-semibold text-indigoJp">實際花費</div>
+                            <div class="font-extrabold text-indigoJp text-sm">${fmtJPY(item.netSpend)}</div>
+                            <div class="text-[10px] text-indigoJp/70">約 ${fmtTWD(item.netSpend)}</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+
+        // ==========================================
+        // 10. 初始化
+        // ==========================================
+        function init() {
+            try {
+                const savedFx = parseFloat(localStorage.getItem(FX_KEY));
+                if (!isNaN(savedFx) && savedFx > 0) {
+                    state.fxRate = savedFx;
+                    document.getElementById('fxRateInput').value = savedFx;
+                }
+            } catch (e) {}
+            loadLedger();
+            renderSharedControls();
+            renderAll();
+            renderLedger();
+        }
+
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
